@@ -6,8 +6,10 @@ from src.detect import overlap, report, same_font_flip, split, summarize, valley
 from src.gaps import Gap
 
 
-def g(gap_em, has_space, font="F", before="가", after="나"):
-    return Gap(before, after, gap_em, has_space, font, 10.0, 1)
+def g(gap_em, has_space, font="F", before="가", after="나", kind="Type0"):
+    """has_space 를 True 로 주면 「진짜」 공백으로 만든다. 셋째 갈래는 따로 준다."""
+    space = "진짜" if has_space is True else (None if has_space in (False, None) else has_space)
+    return Gap(before, after, gap_em, space, font, 10.0, 1, kind=kind)
 
 
 class Split(unittest.TestCase):
@@ -34,6 +36,15 @@ class Overlap(unittest.TestCase):
         self.assertEqual(ov["경계없음"], 1)
         self.assertAlmostEqual(ov["가장넓은침묵"], 0.7)
         self.assertAlmostEqual(ov["가장좁은발화"], 0.5)
+
+
+class ByKind(unittest.TestCase):
+    def test_세_갈래로_가른다(self):
+        from src.detect import by_kind
+        gaps = [g(0.5, None), g(0.5, "진짜"), g(0.5, "짐작"), g(0.1, "짐작")]
+        k = by_kind(gaps)["Type0"]
+        self.assertEqual((k["침묵"], k["진짜"], k["짐작"]), (1, 1, 1),
+                         "0.25em 미만은 안 센다")
 
 
 class Valley(unittest.TestCase):

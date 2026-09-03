@@ -68,9 +68,11 @@ def valley(gaps, low, high):
 def by_kind(gaps, floor=0.25):
     """글꼴 종류별로, 넓은데 공백을 못 받은 자리와 받은 자리를 따로 센다.
 
-    이 갈래가 필요한 이유는 실측이 알려줬다. 침묵의 열에 아홉이 Type 3
-    글꼴에서 나오고, 그 글꼴은 같은 넓이에서 공백을 거의 한 번도 안 낸다.
-    글꼴 이름이 아니라 종류가 갈림선이다.
+    세 갈래로 나눈다 -- 아무것도 안 나온 자리(침묵), 문서가 실제로 그린 공백
+    (진짜), 추출기가 지어 넣은 공백(짐작). 셋을 안 가르면 「추출기가 공백을
+    낸다」와 「문서가 공백을 그렸다」가 한 칸에 섞인다.
+
+    글꼴 종류로 가르는 이유는 실측이 알려줬다. 침묵이 Type 3 에 크게 쏠린다.
 
     floor 는 「넓다」의 기준이다. 이 값이 결과에 들어가므로 표에 같이 적는다.
     """
@@ -78,8 +80,8 @@ def by_kind(gaps, floor=0.25):
     for g in gaps:
         if g.gap_em < floor:
             continue
-        row = out.setdefault(g.kind, {"침묵": 0, "발화": 0})
-        row["발화" if g.has_space else "침묵"] += 1
+        row = out.setdefault(g.kind, {"침묵": 0, "진짜": 0, "짐작": 0})
+        row[g.space or "침묵"] += 1
     return out
 
 
@@ -184,7 +186,7 @@ def _merge_kinds(rows):
     out = {}
     for r in rows:
         for kind, v in (r or {}).get("종류별", {}).items():
-            row = out.setdefault(kind, {"침묵": 0, "발화": 0})
-            row["침묵"] += v["침묵"]
-            row["발화"] += v["발화"]
+            row = out.setdefault(kind, {"침묵": 0, "진짜": 0, "짐작": 0})
+            for key in ("침묵", "진짜", "짐작"):
+                row[key] += v.get(key, 0)
     return out

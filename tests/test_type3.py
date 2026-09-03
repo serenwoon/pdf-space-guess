@@ -63,6 +63,7 @@ class Inversion(unittest.TestCase):
         kinds = by_kind(self.gaps)
         self.assertIn("Type3", kinds)
         self.assertGreaterEqual(kinds["Type3"]["침묵"], 1)
+        self.assertGreaterEqual(kinds["Type3"]["진짜"], 1, "좁은 쪽은 문서가 그린 공백이다")
 
     def test_눈으로는_두_줄_다_띄어_보인다(self):
         # 사람이 보면 둘 다 낱말이 갈라져 있는데 추출은 한 줄만 그렇게 낸다

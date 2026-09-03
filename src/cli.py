@@ -119,14 +119,16 @@ def main(argv=None):
     kinds = s.get("종류별") or {}
     if kinds:
         print("0.25em 이상 벌어진 자리를 글꼴 종류로 갈라 보면")
-        cols = ["종류", "공백 없음", "공백 있음", "없음 비율"]
-        print("  " + "".join(pad(c, 14) for c in cols))
+        cols = ["종류", "공백 없음", "문서가 그림", "추출기가 지음", "없음 비율"]
+        print("  " + "".join(pad(c, 15) for c in cols))
         for kind, v in sorted(kinds.items(), key=lambda kv: -kv[1]["침묵"]):
-            tot = v["침묵"] + v["발화"]
+            tot = v["침묵"] + v["진짜"] + v["짐작"]
             share = f"{v['침묵'] / tot * 100:.1f}%" if tot else "-"
-            print("  " + "".join(pad(c, 14) for c in
-                                 [kind, f"{v['침묵']:,}", f"{v['발화']:,}", share]))
+            print("  " + "".join(pad(c, 15) for c in
+                                 [kind, f"{v['침묵']:,}", f"{v['진짜']:,}", f"{v['짐작']:,}", share]))
         print()
+        print("  「문서가 그림」은 공백 글리프가 실제로 그려진 자리이고,")
+        print("  「추출기가 지음」은 아무것도 안 그려졌는데 추출기가 넣은 자리다.")
         print("  「0.25em 이상」은 고른 값이다. 이 값이 이 표에 들어가 있다.")
         print()
 

@@ -9,8 +9,14 @@
 이 파일은 그 짐작의 재료 -- 글자 사이 간격 -- 를 그대로 꺼낸다. 짐작이
 맞았는지는 여기서 안 따진다. detect.py 가 한다.
 
-span 을 안 넘는 이유가 있다. span 경계의 큰 간격은 표 칸이나 단 사이라
-낱말 사이가 아니다. 한 span 안에서만 재면 그것들이 안 섞인다.
+🔴 재는 단위를 span 에서 **줄**로 바꿨다 (2026-09-03 저녁). span 안에서만 재면
+추출기가 **짐작해 넣은 공백을 통째로 놓친다** -- 짐작한 공백은 제 span 을
+따로 얻기 때문이다. 그래서 「공백을 받은 자리」가 실제보다 적게 잡히고,
+침묵 비율이 부풀어 오른다. 이 코퍼스에서 Type 3 침묵 비율이 99.9% 로
+나왔던 것이 줄 단위로 재니 79.0% 였다.
+
+줄은 추출기가 스스로 묶은 단위다. 표 칸이나 단 사이는 대개 다른 줄로
+갈리므로, 줄 안에서 재면 그것들이 섞이지 않으면서 짐작된 공백도 보인다.
 """
 import fitz  # PyMuPDF
 
@@ -21,22 +27,30 @@ UNKNOWN_KIND = "모름"
 class Gap(object):
     """한 span 안에서 이웃한 두 글자 사이."""
 
-    __slots__ = ("before", "after", "gap_em", "has_space", "font", "kind", "size", "page")
+    __slots__ = ("before", "after", "gap_em", "space", "font", "kind", "size", "page")
 
-    def __init__(self, before, after, gap_em, has_space, font, size, page, kind=UNKNOWN_KIND):
+    def __init__(self, before, after, gap_em, space, font, size, page, kind=UNKNOWN_KIND):
         self.before = before        # 앞 글자
         self.after = after          # 뒷 글자
         self.gap_em = gap_em        # 간격을 글자 크기로 나눈 값
-        self.has_space = has_space  # 그 사이에 공백 문자가 나왔나
+        # 그 사이에 공백이 나왔나, 나왔다면 어디서 왔나
+        #   None  아무것도 안 나왔다
+        #   진짜  문서가 공백 글리프를 실제로 그렸다
+        #   짐작  아무것도 안 그렸는데 추출기가 넣었다
+        self.space = space
         self.font = font            # 글꼴 이름
         self.kind = kind            # 글꼴 종류 (Type3 · Type0 · TrueType …)
         self.size = size
         self.page = page
 
+    @property
+    def has_space(self):
+        return self.space is not None
+
     def as_dict(self):
         return {
             "앞": self.before, "뒤": self.after, "간격em": round(self.gap_em, 4),
-            "공백": self.has_space, "글꼴": self.font, "종류": self.kind,
+            "공백": self.space or "없음", "글꼴": self.font, "종류": self.kind,
             "크기": round(self.size, 2), "쪽": self.page,
         }
 
@@ -63,41 +77,44 @@ def font_kinds(page):
     return kinds
 
 
-def _span_gaps(span, page_no, kinds=None):
-    """span 하나에서 이웃한 글자쌍의 간격을 낸다.
+def _line_gaps(line, page_no, kinds=None):
+    """줄 하나에서 이웃한 글자쌍의 간격을 낸다. span 경계를 넘어 잰다.
 
-    공백 문자는 「자리」가 아니라 「답」이라, 공백을 사이에 낀 쌍은 has_space=True
-    로 표시하고 간격은 공백 앞뒤 글자 사이로 잰다. 그래야 넣은 자리와 안 넣은
+    공백 문자는 「자리」가 아니라 「답」이라, 공백을 사이에 낀 쌍은 space 를
+    채워 표시하고 간격은 공백 앞뒤 글자 사이로 잰다. 그래야 넣은 자리와 안 넣은
     자리를 같은 자로 견줄 수 있다.
+
+    rawdict 의 글자에는 synthetic 표시가 있다 -- 추출기가 지어 넣은 공백이면
+    True 다. 그것을 그대로 실어 「진짜」와 「짐작」을 가른다.
     """
-    size = span.get("size") or 0.0
-    if size <= 0:
-        return
-    chars = span.get("chars") or []
-    font = span.get("font") or "?"
-    kind = (kinds or {}).get(font, UNKNOWN_KIND)
+    flat = []
+    for span in line.get("spans", []):
+        size = span.get("size") or 0.0
+        font = span.get("font") or "?"
+        kind = (kinds or {}).get(font, UNKNOWN_KIND)
+        for ch in span.get("chars", []):
+            if ch.get("c"):
+                flat.append((ch, size, font, kind))
 
     prev = None
-    space_between = False
-    for ch in chars:
-        c = ch.get("c", "")
-        if not c:
-            continue
+    space_between = None
+    for ch, size, font, kind in flat:
+        c = ch["c"]
         if c.isspace():
             if prev is not None:
-                space_between = True
+                space_between = "짐작" if ch.get("synthetic") else "진짜"
             continue
-        if prev is not None:
-            # 줄이 바뀐 것으로 보이면 낱말 사이가 아니다
-            if abs(ch["bbox"][1] - prev["bbox"][1]) <= size * 0.5:
+        if prev is not None and size > 0:
+            # 줄 안이라도 세로로 어긋나 있으면 낱말 사이가 아니다
+            if abs(ch["bbox"][1] - prev[0]["bbox"][1]) <= size * 0.5:
                 yield Gap(
-                    before=prev.get("c", ""), after=c,
-                    gap_em=(ch["bbox"][0] - prev["bbox"][2]) / size,
-                    has_space=space_between, font=font, size=size, page=page_no,
+                    before=prev[0]["c"], after=c,
+                    gap_em=(ch["bbox"][0] - prev[0]["bbox"][2]) / size,
+                    space=space_between, font=font, size=size, page=page_no,
                     kind=kind,
                 )
-        prev = ch
-        space_between = False
+        prev = (ch, size, font, kind)
+        space_between = None
 
 
 def gaps_of(pdf_path):
@@ -110,8 +127,7 @@ def gaps_of(pdf_path):
             data = page.get_text("rawdict")
             for block in data.get("blocks", []):
                 for line in block.get("lines", []):
-                    for span in line.get("spans", []):
-                        out.extend(_span_gaps(span, page_no, kinds))
+                    out.extend(_line_gaps(line, page_no, kinds))
     finally:
         doc.close()
     return out
