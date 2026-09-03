@@ -29,8 +29,8 @@ class Samples(unittest.TestCase):
     def lines(self, name):
         return [l.strip() for l in plain_text(self.dir / name).splitlines() if l.strip()]
 
-    def test_세_건이_만들어진다(self):
-        for n in ("threshold.pdf", "tracking.pdf", "plain.pdf"):
+    def test_네_건이_만들어진다(self):
+        for n in ("threshold.pdf", "tracking.pdf", "inversion.pdf", "plain.pdf"):
             self.assertTrue((self.dir / n).exists(), n)
 
     def test_threshold_는_줄마다_한_간격씩_보인다(self):
@@ -68,6 +68,15 @@ class Samples(unittest.TestCase):
     def test_plain_은_공백이_문자로_있다(self):
         self.assertIn("ALPHA BETA", self.lines("plain.pdf"))
 
+    def test_inversion_만_뒤집힘을_만든다(self):
+        # 나머지 셋에서 뒤집힘이 나오면 그건 도구의 오탐이다
+        from src.detect import same_font_flip
+        for name in ("threshold.pdf", "tracking.pdf", "plain.pdf"):
+            flip = same_font_flip(gaps_of(self.dir / name))
+            self.assertEqual(flip["같은글꼴뒤집힘"], 0, f"{name} 에서 뒤집힘이 나오면 안 된다")
+        self.assertGreaterEqual(
+            same_font_flip(gaps_of(self.dir / "inversion.pdf"))["같은글꼴뒤집힘"], 1)
+
     def test_대조군에는_겹침이_없다(self):
         r = report(gaps_of(self.dir / "plain.pdf"))
         if r and r.get("겹침"):
@@ -75,14 +84,14 @@ class Samples(unittest.TestCase):
 
     def test_표본에_한글이_없다(self):
         # 한글 글꼴은 기기마다 있고 없고가 달라 재현이 깨진다
-        for n in ("threshold.pdf", "tracking.pdf", "plain.pdf"):
+        for n in ("threshold.pdf", "tracking.pdf", "inversion.pdf", "plain.pdf"):
             for ch in plain_text(self.dir / n):
                 self.assertFalse(0xAC00 <= ord(ch) <= 0xD7A3, f"{n} 에 한글이 있다: {ch!r}")
 
     def test_표본이_지어낸_낱말만_쓴다(self):
         # 줄마다 따로 본다. 이어붙여서 지우면 낱말 경계를 넘어 먹혀 검사가 헐거워진다.
-        allowed = {"ALPHABETA", "ALPHABET", "ONETWOTHREEFOUR"}
-        for name in ("threshold.pdf", "tracking.pdf", "plain.pdf"):
+        allowed = {"ALPHABETA", "ALPHABET", "ONETWOTHREEFOUR", "□" * 4}
+        for name in ("threshold.pdf", "tracking.pdf", "inversion.pdf", "plain.pdf"):
             for line in self.lines(name):
                 squeezed = "".join(line.split())
                 self.assertIn(squeezed, allowed, f"{name} 에 지어내지 않은 낱말: {line!r}")

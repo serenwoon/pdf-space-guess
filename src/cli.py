@@ -116,6 +116,20 @@ def main(argv=None):
     print("  퍼진 조판이라 애초에 낱말 사이를 못 가른다. 어느 쪽인지는 이 표가 안 정한다.")
     print()
 
+    kinds = s.get("종류별") or {}
+    if kinds:
+        print("0.25em 이상 벌어진 자리를 글꼴 종류로 갈라 보면")
+        cols = ["종류", "공백 없음", "공백 있음", "없음 비율"]
+        print("  " + "".join(pad(c, 14) for c in cols))
+        for kind, v in sorted(kinds.items(), key=lambda kv: -kv[1]["침묵"]):
+            tot = v["침묵"] + v["발화"]
+            share = f"{v['침묵'] / tot * 100:.1f}%" if tot else "-"
+            print("  " + "".join(pad(c, 14) for c in
+                                 [kind, f"{v['침묵']:,}", f"{v['발화']:,}", share]))
+        print()
+        print("  「0.25em 이상」은 고른 값이다. 이 값이 이 표에 들어가 있다.")
+        print()
+
     over = sorted((r for r in rows if r.get("겹침") and r["겹침"]["경계없음"] > 0),
                   key=lambda r: -r["겹침"]["경계없음"])
     if over:

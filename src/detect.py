@@ -65,6 +65,24 @@ def valley(gaps, low, high):
     return {"골짜기": n, "구간": (low, high)}
 
 
+def by_kind(gaps, floor=0.25):
+    """글꼴 종류별로, 넓은데 공백을 못 받은 자리와 받은 자리를 따로 센다.
+
+    이 갈래가 필요한 이유는 실측이 알려줬다. 침묵의 열에 아홉이 Type 3
+    글꼴에서 나오고, 그 글꼴은 같은 넓이에서 공백을 거의 한 번도 안 낸다.
+    글꼴 이름이 아니라 종류가 갈림선이다.
+
+    floor 는 「넓다」의 기준이다. 이 값이 결과에 들어가므로 표에 같이 적는다.
+    """
+    out = {}
+    for g in gaps:
+        if g.gap_em < floor:
+            continue
+        row = out.setdefault(g.kind, {"침묵": 0, "발화": 0})
+        row["발화" if g.has_space else "침묵"] += 1
+    return out
+
+
 def report(gaps):
     """문서 하나의 판정. 잰 것이 없으면 None."""
     if not gaps:
@@ -81,6 +99,7 @@ def report(gaps):
         lo = min(ov["가장좁은발화"], ov["받은자리10분위"])
         out["골짜기"] = valley(gaps, TOUCHING, lo)
         out["글꼴고정"] = same_font_flip(gaps)
+        out["종류별"] = by_kind(gaps)
         out["예시"] = _examples(gaps, ov)
     return out
 
@@ -156,4 +175,16 @@ def summarize(rows):
         "골짜기합": sum(r.get("골짜기", {}).get("골짜기", 0) for r in got),
         "글꼴고정해도갈리는문서": sum(1 for r in got if r.get("글꼴고정", {}).get("같은글꼴뒤집힘", 0) > 0),
         "글꼴고정뒤집힘합": sum(r.get("글꼴고정", {}).get("같은글꼴뒤집힘", 0) for r in got),
+        "종류별": _merge_kinds(rows),
     }
+
+
+def _merge_kinds(rows):
+    """문서별 종류 집계를 하나로 합친다."""
+    out = {}
+    for r in rows:
+        for kind, v in (r or {}).get("종류별", {}).items():
+            row = out.setdefault(kind, {"침묵": 0, "발화": 0})
+            row["침묵"] += v["침묵"]
+            row["발화"] += v["발화"]
+    return out

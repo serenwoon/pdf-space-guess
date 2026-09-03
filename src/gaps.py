@@ -15,29 +15,55 @@ span 을 안 넘는 이유가 있다. span 경계의 큰 간격은 표 칸이나
 import fitz  # PyMuPDF
 
 
+UNKNOWN_KIND = "모름"
+
+
 class Gap(object):
     """한 span 안에서 이웃한 두 글자 사이."""
 
-    __slots__ = ("before", "after", "gap_em", "has_space", "font", "size", "page")
+    __slots__ = ("before", "after", "gap_em", "has_space", "font", "kind", "size", "page")
 
-    def __init__(self, before, after, gap_em, has_space, font, size, page):
+    def __init__(self, before, after, gap_em, has_space, font, size, page, kind=UNKNOWN_KIND):
         self.before = before        # 앞 글자
         self.after = after          # 뒷 글자
         self.gap_em = gap_em        # 간격을 글자 크기로 나눈 값
         self.has_space = has_space  # 그 사이에 공백 문자가 나왔나
-        self.font = font
+        self.font = font            # 글꼴 이름
+        self.kind = kind            # 글꼴 종류 (Type3 · Type0 · TrueType …)
         self.size = size
         self.page = page
 
     def as_dict(self):
         return {
             "앞": self.before, "뒤": self.after, "간격em": round(self.gap_em, 4),
-            "공백": self.has_space, "글꼴": self.font, "크기": round(self.size, 2),
-            "쪽": self.page,
+            "공백": self.has_space, "글꼴": self.font, "종류": self.kind,
+            "크기": round(self.size, 2), "쪽": self.page,
         }
 
 
-def _span_gaps(span, page_no):
+def font_kinds(page):
+    """그 쪽에 쓰인 글꼴의 이름 -> 종류. rawdict 의 span 은 이름만 주고 종류를 안 준다.
+
+    종류가 필요한 이유가 있다. 이 저장소가 재는 침묵의 열에 아홉이 Type 3
+    글꼴에서 나오는데, rawdict 만 보면 그 사실이 안 보인다.
+    """
+    kinds = {}
+    for item in page.get_fonts(full=True):
+        # (xref, ext, type, basefont, name, encoding, ...)
+        xref, typ, base, name = item[0], item[2], item[3], item[4]
+        keys = [base, name]
+        # 서브셋 글꼴은 BaseFont 에 "ABCDEF+" 접두사가 붙는데 rawdict 는 떼고 준다
+        if base and "+" in base:
+            keys.append(base.split("+", 1)[1])
+        # BaseFont 가 비면 rawdict 가 "Type3 (4 0 R)" 처럼 지어낸다
+        keys.append("%s (%d 0 R)" % (typ, xref))
+        for key in keys:
+            if key:
+                kinds[key] = typ
+    return kinds
+
+
+def _span_gaps(span, page_no, kinds=None):
     """span 하나에서 이웃한 글자쌍의 간격을 낸다.
 
     공백 문자는 「자리」가 아니라 「답」이라, 공백을 사이에 낀 쌍은 has_space=True
@@ -49,6 +75,7 @@ def _span_gaps(span, page_no):
         return
     chars = span.get("chars") or []
     font = span.get("font") or "?"
+    kind = (kinds or {}).get(font, UNKNOWN_KIND)
 
     prev = None
     space_between = False
@@ -67,6 +94,7 @@ def _span_gaps(span, page_no):
                     before=prev.get("c", ""), after=c,
                     gap_em=(ch["bbox"][0] - prev["bbox"][2]) / size,
                     has_space=space_between, font=font, size=size, page=page_no,
+                    kind=kind,
                 )
         prev = ch
         space_between = False
@@ -78,11 +106,12 @@ def gaps_of(pdf_path):
     doc = fitz.open(pdf_path)
     try:
         for page_no, page in enumerate(doc, start=1):
+            kinds = font_kinds(page)
             data = page.get_text("rawdict")
             for block in data.get("blocks", []):
                 for line in block.get("lines", []):
                     for span in line.get("spans", []):
-                        out.extend(_span_gaps(span, page_no))
+                        out.extend(_span_gaps(span, page_no, kinds))
     finally:
         doc.close()
     return out

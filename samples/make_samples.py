@@ -7,15 +7,24 @@
 
 🔴 표본이 보이는 것과 못 보이는 것을 갈라 둔다.
 
-    보이는 것   추출기의 문턱이 어디에 있나. 좁으면 안 넣고 넓으면 넣는다.
-                그리고 더 넓어지면 낱말 한가운데를 가른다.
-    못 보이는 것 실물에서 나온 「뒤집힘」 -- 넓은데 안 넣고 좁은데 넣는 것.
-                표준 글꼴로는 재현하지 못했다. 그건 코퍼스에서만 보인다.
+    threshold  추출기의 문턱이 어디에 있나. 좁으면 안 넣고 넓으면 넣는다
+    tracking   더 넓어지면 낱말 한가운데를 가른다
+    inversion  🔴 넓은데 안 넣고 좁은데 넣는다 -- 실물에서 나온 그 뒤집힘
+    plain      대조군
+
+inversion 만 Type 3 글꼴을 쓴다. 표준 글꼴로는 뒤집힘을 못 만드는데,
+그 「못 만든다」가 실은 답이었다 -- 뒤집힘은 Type 3 글꼴에서만 난다.
+만드는 방법은 samples/type3.py 에 있다.
 """
 import argparse
 from pathlib import Path
 
 import fitz  # PyMuPDF
+
+try:                                  # 패키지로 부를 때
+    from .type3 import make_inversion
+except ImportError:                   # python samples/make_samples.py 로 부를 때
+    from type3 import make_inversion
 
 FONT = "helv"
 SIZE = 12.0
@@ -95,6 +104,7 @@ def make_plain(path):
 BUILDERS = {
     "threshold.pdf": make_threshold,
     "tracking.pdf": make_tracking,
+    "inversion.pdf": make_inversion,
     "plain.pdf": make_plain,
 }
 
